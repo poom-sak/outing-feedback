@@ -44,7 +44,7 @@ button:disabled { opacity: 0.5; }
 .hint { color: #666; font-size: 14px; }
 .error { color: #c0392b; }
 #preview-box { background: #fff; border-radius: 12px; padding: 12px 16px; margin-top: 12px; }
-#preview-text { white-space: pre-wrap; }
+#preview-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 #inbox-list { list-style: none; padding: 0; margin: 8px 0; }
 #inbox-list li {
   background: #fff;
@@ -53,5 +53,5 @@ button:disabled { opacity: 0.5; }
   margin: 10px 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
-#inbox-list p { margin: 0 0 6px; white-space: pre-wrap; }
+#inbox-list p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #inbox-list .date { color: #888; font-size: 13px; }
