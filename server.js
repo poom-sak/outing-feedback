@@ -1,18 +1,33 @@
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import crypto from 'node:crypto';
-import { verifyPin } from './db.js';
+import { hashPin, verifyPin } from './db.js';
+import { generateKeyPair, newSalt, wrapPrivateKey, unwrapPrivateKey, encryptFor, decryptWith } from './cryptobox.js';
 
 export function createApp({ db, rewrite }) {
   const app = new Hono();
-  const sessions = new Map(); // token -> personId; in-memory, cleared on restart
+  const sessions = new Map(); // token -> {personId, privKey}; in-memory, cleared on restart
 
   const requireAuth = async (c, next) => {
     const token = getCookie(c, 'session');
-    const personId = token ? sessions.get(token) : undefined;
-    if (!personId) return c.json({ error: 'unauthorized' }, 401);
-    c.set('personId', personId);
+    const session = token ? sessions.get(token) : undefined;
+    if (!session) return c.json({ error: 'unauthorized' }, 401);
+    c.set('personId', session.personId);
+    c.set('privKey', session.privKey);
     await next();
+  };
+
+  // creates the person's keypair, wrapped with their PIN; returns the private key
+  const enroll = (personId, pin) => {
+    const { publicKey, privateKey } = generateKeyPair();
+    const keySalt = newSalt();
+    db.setCredentials(personId, {
+      pinHash: hashPin(pin),
+      pubKey: publicKey,
+      encPrivKey: wrapPrivateKey(privateKey, pin, keySalt),
+      keySalt,
+    });
+    return privateKey;
   };
 
   app.get('/api/people', (c) => c.json(db.getPeople()));
@@ -24,13 +39,22 @@ export function createApp({ db, rewrite }) {
     }
     const person = db.getPersonByName(name);
     if (!person) return c.json({ error: 'login failed' }, 401);
+    let privKey;
     if (person.pin_hash == null) {
-      db.setPin(person.id, pin);
+      privKey = enroll(person.id, pin);
     } else if (!verifyPin(pin, person.pin_hash)) {
       return c.json({ error: 'login failed' }, 401);
+    } else if (person.enc_priv_key == null) {
+      privKey = enroll(person.id, pin); // account created before encryption existed
+    } else {
+      try {
+        privKey = unwrapPrivateKey(person.enc_priv_key, pin, person.key_salt);
+      } catch {
+        return c.json({ error: 'login failed' }, 401);
+      }
     }
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, person.id);
+    sessions.set(token, { personId: person.id, privKey });
     setCookie(c, 'session', token, { httpOnly: true, sameSite: 'Lax', path: '/' });
     return c.json({ id: person.id, name: person.name });
   });
@@ -62,11 +86,23 @@ export function createApp({ db, rewrite }) {
     if (!Number.isInteger(recipient_id) || !db.getPersonById(recipient_id)) {
       return c.json({ error: 'unknown recipient' }, 400);
     }
-    db.insertMessage(recipient_id, body);
+    const pubKey = db.getPublicKey(recipient_id);
+    if (!pubKey) return c.json({ error: 'recipient has not logged in yet' }, 400);
+    db.insertMessage(recipient_id, encryptFor(pubKey, body));
     return c.json({ ok: true });
   });
 
-  app.get('/api/inbox', requireAuth, (c) => c.json(db.getInbox(c.get('personId'))));
+  app.get('/api/inbox', requireAuth, (c) => {
+    const privKey = c.get('privKey');
+    const rows = db.getInbox(c.get('personId')).map(({ body, date }) => {
+      try {
+        return { body: decryptWith(privKey, body), date };
+      } catch {
+        return { body: '[unreadable message]', date };
+      }
+    });
+    return c.json(rows);
+  });
 
   return app;
 }

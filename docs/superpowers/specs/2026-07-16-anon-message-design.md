@@ -46,6 +46,15 @@ The system never stores anything that could identify a sender:
 
 De-anonymization is impossible from the data because the data doesn't exist — not because access is restricted.
 
+## Message encryption at rest (added 2026-07-16, user-approved)
+
+Message bodies are encrypted per recipient so the DB owner cannot read them:
+- On first login (PIN creation), the server generates an X25519 keypair; the public key is stored plaintext, the private key is stored AES-256-GCM-encrypted with an scrypt key derived from the PIN (`people.pub_key`, `people.enc_priv_key`, `people.key_salt`).
+- Sends encrypt the rewritten text to the recipient's public key (ephemeral ECDH + HKDF-SHA256 + AES-256-GCM); `messages.body` holds only ciphertext.
+- On login, the PIN unwraps the private key, which lives only in the in-memory session; the inbox decrypts server-side per request.
+- A person must log in once before they can receive messages; the UI filters the recipient dropdown accordingly (`ready` flag on `GET /api/people`).
+- Accepted limits (user sign-off): 4-digit PINs are offline-brute-forceable by a determined admin; a forgotten PIN destroys that person's messages (no recovery); plaintext transits the server at send and read time — the protection is for data at rest.
+
 ## Data model (SQLite)
 
 ```sql

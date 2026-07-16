@@ -20,7 +20,10 @@ export function createDb(path, rosterNames) {
     CREATE TABLE IF NOT EXISTS people (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
-      pin_hash TEXT
+      pin_hash TEXT,
+      pub_key TEXT,
+      enc_priv_key TEXT,
+      key_salt TEXT
     );
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY,
@@ -29,21 +32,37 @@ export function createDb(path, rosterNames) {
       created_at TEXT NOT NULL
     );
   `);
+  // migrate databases created before message encryption existed
+  for (const col of ['pub_key', 'enc_priv_key', 'key_salt']) {
+    try {
+      db.exec(`ALTER TABLE people ADD COLUMN ${col} TEXT`);
+    } catch {
+      // column already exists
+    }
+  }
   const seed = db.prepare('INSERT OR IGNORE INTO people (name) VALUES (?)');
   for (const name of rosterNames) seed.run(name);
 
   return {
     getPeople() {
-      return db.prepare('SELECT id, name FROM people ORDER BY name').all();
+      return db
+        .prepare('SELECT id, name, (pub_key IS NOT NULL) AS ready FROM people ORDER BY name')
+        .all();
     },
     getPersonByName(name) {
-      return db.prepare('SELECT id, name, pin_hash FROM people WHERE name = ?').get(name);
+      return db
+        .prepare('SELECT id, name, pin_hash, pub_key, enc_priv_key, key_salt FROM people WHERE name = ?')
+        .get(name);
     },
     getPersonById(id) {
       return db.prepare('SELECT id, name FROM people WHERE id = ?').get(id);
     },
-    setPin(id, pin) {
-      db.prepare('UPDATE people SET pin_hash = ? WHERE id = ?').run(hashPin(pin), id);
+    getPublicKey(id) {
+      return db.prepare('SELECT pub_key FROM people WHERE id = ?').get(id)?.pub_key ?? null;
+    },
+    setCredentials(id, { pinHash, pubKey, encPrivKey, keySalt }) {
+      db.prepare('UPDATE people SET pin_hash = ?, pub_key = ?, enc_priv_key = ?, key_salt = ? WHERE id = ?')
+        .run(pinHash, pubKey, encPrivKey, keySalt, id);
     },
     insertMessage(recipientId, body) {
       db.prepare('INSERT INTO messages (recipient_id, body, created_at) VALUES (?, ?, ?)')

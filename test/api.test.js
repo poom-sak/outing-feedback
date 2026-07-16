@@ -145,3 +145,48 @@ test('GET /api/inbox requires auth', async () => {
   const { app } = makeApp();
   assert.equal((await app.request('/api/inbox')).status, 401);
 });
+
+test('messages are stored encrypted at rest; only the recipient inbox decrypts them', async () => {
+  const { app, db } = makeApp();
+  const ann = await login(app, 'Ann', '1234');
+  const bee = await login(app, 'Bee', '5678');
+  const people = await (await app.request('/api/people')).json();
+  const beeId = people.find((p) => p.name === 'Bee').id;
+
+  const send = await app.request('/api/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: ann.cookie },
+    body: JSON.stringify({ recipient_id: beeId, body: 'top secret feedback' }),
+  });
+  assert.equal(send.status, 200);
+
+  const raw = db.getInbox(beeId);
+  assert.equal(raw.length, 1);
+  assert.notEqual(raw[0].body, 'top secret feedback');
+  assert.ok(!raw[0].body.includes('top secret feedback'));
+
+  const inbox = await (await app.request('/api/inbox', { headers: { cookie: bee.cookie } })).json();
+  assert.equal(inbox[0].body, 'top secret feedback');
+});
+
+test('sending to a person who has never logged in is rejected', async () => {
+  const { app } = makeApp();
+  const ann = await login(app, 'Ann', '1234');
+  const people = await (await app.request('/api/people')).json();
+  const beeId = people.find((p) => p.name === 'Bee').id;
+  const res = await app.request('/api/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: ann.cookie },
+    body: JSON.stringify({ recipient_id: beeId, body: 'hello' }),
+  });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /not logged in/);
+});
+
+test('people list exposes readiness so the UI can filter recipients', async () => {
+  const { app } = makeApp();
+  await login(app, 'Ann', '1234');
+  const people = await (await app.request('/api/people')).json();
+  assert.ok(people.find((p) => p.name === 'Ann').ready);
+  assert.ok(!people.find((p) => p.name === 'Bee').ready);
+});

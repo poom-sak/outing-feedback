@@ -127,7 +127,7 @@ $('send-btn').onclick = async () => {
 async function init() {
   const people = await api('/api/people');
   fillSelect($('login-name'), people, true);
-  fillSelect($('send-to'), people, false);
+  fillSelect($('send-to'), people.filter((p) => p.ready), false);
   try {
     await api('/api/me');
     show('send');

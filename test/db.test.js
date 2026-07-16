@@ -20,12 +20,25 @@ test('pin hash verifies correct pin and rejects wrong pin', () => {
   assert.ok(!verifyPin('9999', stored));
 });
 
-test('setPin stores a hash that verifies', () => {
-  const db = createDb(':memory:', ['Ann']);
+test('setCredentials stores pin hash and key material; getPeople reports readiness', () => {
+  const db = createDb(':memory:', ['Ann', 'Bee']);
   const ann = db.getPersonByName('Ann');
   assert.equal(ann.pin_hash, null);
-  db.setPin(ann.id, '4321');
-  assert.ok(verifyPin('4321', db.getPersonByName('Ann').pin_hash));
+  assert.ok(!db.getPeople().find((p) => p.name === 'Ann').ready);
+  db.setCredentials(ann.id, {
+    pinHash: hashPin('4321'),
+    pubKey: 'PUB',
+    encPrivKey: 'WRAPPED',
+    keySalt: 'SALT',
+  });
+  const stored = db.getPersonByName('Ann');
+  assert.ok(verifyPin('4321', stored.pin_hash));
+  assert.equal(stored.pub_key, 'PUB');
+  assert.equal(stored.enc_priv_key, 'WRAPPED');
+  assert.equal(stored.key_salt, 'SALT');
+  assert.equal(db.getPublicKey(ann.id), 'PUB');
+  assert.equal(db.getPublicKey(db.getPersonByName('Bee').id), null);
+  assert.ok(db.getPeople().find((p) => p.name === 'Ann').ready);
   db.close();
 });
 
