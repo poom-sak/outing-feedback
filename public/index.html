@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anon Message</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" hidden>
+    <nav>
+      <button id="tab-send" class="tab active" type="button">Send</button>
+      <button id="tab-inbox" class="tab" type="button">My inbox</button>
+    </nav>
+    <button id="logout-btn" type="button">Log out</button>
+  </header>
+
+  <main>
+    <section id="view-login">
+      <h1>Anon Message</h1>
+      <p class="hint">Pick your name and enter your 4-digit PIN. First time here? The PIN you enter now becomes your PIN.</p>
+      <label for="login-name">Name</label>
+      <select id="login-name"></select>
+      <label for="login-pin">PIN</label>
+      <input id="login-pin" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" autocomplete="off">
+      <button id="login-btn" class="primary" type="button">Enter</button>
+      <p id="login-error" class="error" hidden></p>
+    </section>
+
+    <section id="view-send" hidden>
+      <label for="send-to">To</label>
+      <select id="send-to"></select>
+      <label for="send-text">Your message</label>
+      <textarea id="send-text" maxlength="2000" rows="6" placeholder="Write your feedback…"></textarea>
+      <button id="preview-btn" class="primary" type="button">Preview</button>
+      <div id="preview-box" hidden>
+        <h2>Will be sent as:</h2>
+        <p id="preview-text"></p>
+        <div class="row">
+          <button id="regen-btn" type="button">Regenerate</button>
+          <button id="send-btn" class="primary" type="button">Send</button>
+        </div>
+      </div>
+      <p id="send-status" hidden></p>
+    </section>
+
+    <section id="view-inbox" hidden>
+      <div class="row space-between">
+        <h2>My inbox</h2>
+        <button id="refresh-btn" type="button">Refresh</button>
+      </div>
+      <ul id="inbox-list"></ul>
+      <p id="inbox-empty" hidden>No messages yet.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
