@@ -1,0 +1,47 @@
+import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import crypto from 'node:crypto';
+import { verifyPin } from './db.js';
+
+export function createApp({ db, rewrite }) {
+  const app = new Hono();
+  const sessions = new Map(); // token -> personId; in-memory, cleared on restart
+
+  const requireAuth = async (c, next) => {
+    const token = getCookie(c, 'session');
+    const personId = token ? sessions.get(token) : undefined;
+    if (!personId) return c.json({ error: 'unauthorized' }, 401);
+    c.set('personId', personId);
+    await next();
+  };
+
+  app.get('/api/people', (c) => c.json(db.getPeople()));
+
+  app.post('/api/login', async (c) => {
+    const { name, pin } = await c.req.json().catch(() => ({}));
+    if (typeof name !== 'string' || typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
+      return c.json({ error: 'login failed' }, 400);
+    }
+    const person = db.getPersonByName(name);
+    if (!person) return c.json({ error: 'login failed' }, 401);
+    if (person.pin_hash == null) {
+      db.setPin(person.id, pin);
+    } else if (!verifyPin(pin, person.pin_hash)) {
+      return c.json({ error: 'login failed' }, 401);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    sessions.set(token, person.id);
+    setCookie(c, 'session', token, { httpOnly: true, sameSite: 'Lax', path: '/' });
+    return c.json({ id: person.id, name: person.name });
+  });
+
+  app.post('/api/logout', requireAuth, (c) => {
+    sessions.delete(getCookie(c, 'session'));
+    deleteCookie(c, 'session', { path: '/' });
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/me', requireAuth, (c) => c.json(db.getPersonById(c.get('personId'))));
+
+  return app;
+}
