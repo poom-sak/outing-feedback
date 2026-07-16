@@ -60,3 +60,88 @@ test('logout invalidates the session', async () => {
   assert.equal(out.status, 200);
   assert.equal((await app.request('/api/me', { headers: { cookie } })).status, 401);
 });
+
+test('POST /api/rewrite returns rewritten text and stores nothing', async () => {
+  const { app, db } = makeApp();
+  const { cookie } = await login(app, 'Ann', '1234');
+  const res = await app.request('/api/rewrite', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ text: 'hello there' }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).rewritten, 'casual: hello there');
+  const bee = db.getPersonByName('Bee');
+  assert.equal(db.getInbox(bee.id).length, 0);
+  assert.equal(db.getInbox(db.getPersonByName('Ann').id).length, 0);
+});
+
+test('POST /api/rewrite validates length and requires auth', async () => {
+  const { app } = makeApp();
+  const { cookie } = await login(app, 'Ann', '1234');
+  const post = (body, headers = { 'content-type': 'application/json', cookie }) =>
+    app.request('/api/rewrite', { method: 'POST', headers, body: JSON.stringify(body) });
+  assert.equal((await post({ text: '' })).status, 400);
+  assert.equal((await post({ text: 'x'.repeat(2001) })).status, 400);
+  assert.equal(
+    (await app.request('/api/rewrite', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'hi' }),
+    })).status,
+    401
+  );
+});
+
+test('POST /api/rewrite returns 502 when the rewriter fails', async () => {
+  const { app } = makeApp({ rewrite: async () => { throw new Error('boom'); } });
+  const { cookie } = await login(app, 'Ann', '1234');
+  const res = await app.request('/api/rewrite', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ text: 'hi' }),
+  });
+  assert.equal(res.status, 502);
+});
+
+test('POST /api/messages stores message; recipient sees it, sender does not', async () => {
+  const { app } = makeApp();
+  const ann = await login(app, 'Ann', '1234');
+  const bee = await login(app, 'Bee', '5678');
+  const people = await (await app.request('/api/people')).json();
+  const beeId = people.find((p) => p.name === 'Bee').id;
+
+  const send = await app.request('/api/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: ann.cookie },
+    body: JSON.stringify({ recipient_id: beeId, body: 'nice work lately!' }),
+  });
+  assert.equal(send.status, 200);
+
+  const beeInbox = await (await app.request('/api/inbox', { headers: { cookie: bee.cookie } })).json();
+  assert.equal(beeInbox.length, 1);
+  assert.equal(beeInbox[0].body, 'nice work lately!');
+  assert.deepEqual(Object.keys(beeInbox[0]).sort(), ['body', 'date']);
+
+  const annInbox = await (await app.request('/api/inbox', { headers: { cookie: ann.cookie } })).json();
+  assert.equal(annInbox.length, 0);
+});
+
+test('POST /api/messages rejects unknown recipient and bad body', async () => {
+  const { app } = makeApp();
+  const { cookie } = await login(app, 'Ann', '1234');
+  const post = (body) =>
+    app.request('/api/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post({ recipient_id: 999, body: 'hi' })).status, 400);
+  assert.equal((await post({ recipient_id: 1, body: '' })).status, 400);
+  assert.equal((await post({ recipient_id: 'x', body: 'hi' })).status, 400);
+});
+
+test('GET /api/inbox requires auth', async () => {
+  const { app } = makeApp();
+  assert.equal((await app.request('/api/inbox')).status, 401);
+});

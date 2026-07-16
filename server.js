@@ -43,5 +43,30 @@ export function createApp({ db, rewrite }) {
 
   app.get('/api/me', requireAuth, (c) => c.json(db.getPersonById(c.get('personId'))));
 
+  const validBody = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 2000;
+
+  app.post('/api/rewrite', requireAuth, async (c) => {
+    const { text } = await c.req.json().catch(() => ({}));
+    if (!validBody(text)) return c.json({ error: 'message must be 1-2000 characters' }, 400);
+    try {
+      const rewritten = await rewrite(text);
+      return c.json({ rewritten });
+    } catch {
+      return c.json({ error: 'rewrite failed' }, 502);
+    }
+  });
+
+  app.post('/api/messages', requireAuth, async (c) => {
+    const { recipient_id, body } = await c.req.json().catch(() => ({}));
+    if (!validBody(body)) return c.json({ error: 'message must be 1-2000 characters' }, 400);
+    if (!Number.isInteger(recipient_id) || !db.getPersonById(recipient_id)) {
+      return c.json({ error: 'unknown recipient' }, 400);
+    }
+    db.insertMessage(recipient_id, body);
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/inbox', requireAuth, (c) => c.json(db.getInbox(c.get('personId'))));
+
   return app;
 }
