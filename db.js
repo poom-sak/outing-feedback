@@ -1,0 +1,66 @@
+import Database from 'better-sqlite3';
+import crypto from 'node:crypto';
+
+export function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPin(pin, stored) {
+  const [salt, hash] = stored.split(':');
+  const candidate = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(candidate, 'hex'));
+}
+
+export function createDb(path, rosterNames) {
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS people (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      pin_hash TEXT
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY,
+      recipient_id INTEGER NOT NULL REFERENCES people(id),
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+  const seed = db.prepare('INSERT OR IGNORE INTO people (name) VALUES (?)');
+  for (const name of rosterNames) seed.run(name);
+
+  return {
+    getPeople() {
+      return db.prepare('SELECT id, name FROM people ORDER BY name').all();
+    },
+    getPersonByName(name) {
+      return db.prepare('SELECT id, name, pin_hash FROM people WHERE name = ?').get(name);
+    },
+    getPersonById(id) {
+      return db.prepare('SELECT id, name FROM people WHERE id = ?').get(id);
+    },
+    setPin(id, pin) {
+      db.prepare('UPDATE people SET pin_hash = ? WHERE id = ?').run(hashPin(pin), id);
+    },
+    insertMessage(recipientId, body) {
+      db.prepare('INSERT INTO messages (recipient_id, body, created_at) VALUES (?, ?, ?)')
+        .run(recipientId, body, new Date().toISOString());
+    },
+    getInbox(recipientId) {
+      return db
+        .prepare(
+          "SELECT body, substr(created_at, 1, 10) AS date FROM messages WHERE recipient_id = ? ORDER BY id DESC"
+        )
+        .all(recipientId);
+    },
+    columns(table) {
+      return db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((r) => r.name);
+    },
+    close() {
+      db.close();
+    },
+  };
+}
