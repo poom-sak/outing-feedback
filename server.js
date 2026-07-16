@@ -88,7 +88,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const db = createDb('data.db', roster);
   const app = createApp({ db, rewrite: rewriteMessage });
   app.use('/*', serveStatic({ root: './public' }));
-  serve({ fetch: app.fetch, port: 3000, hostname: '0.0.0.0' }, (info) => {
+  const port = Number(process.env.PORT) || 3939;
+  serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
     console.log(`anon-message running on http://0.0.0.0:${info.port}`);
   });
 }

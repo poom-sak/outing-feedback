@@ -8,8 +8,8 @@ reads their own inbox after logging in with their name + a self-set 4-digit PIN.
 
 1. Edit `roster.json` — one entry per person (display names).
 2. `npm install`
-3. `ANTHROPIC_API_KEY=sk-ant-... npm start`
-4. Share `http://<your-lan-ip>:3000` with the team (find your IP with
+3. Put your key in `.env` (a line like `ANTHROPIC_API_KEY=sk-ant-...`), then `npm start` — or run `ANTHROPIC_API_KEY=sk-ant-... npm start` directly.
+4. Share `http://<your-lan-ip>:3939` with the team (find your IP with
    `ipconfig getifaddr en0` on macOS).
 
 ## Notes
