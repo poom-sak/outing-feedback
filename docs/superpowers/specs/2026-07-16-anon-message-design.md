@@ -42,7 +42,7 @@ The system never stores anything that could identify a sender:
 - Original (pre-rewrite) text never written to disk or logs.
 - No IP address logging.
 - Claude rewrite strips identifying writing style.
-- Inbox shows date only, not timestamp.
+- Send time is stored at day precision only (YYYY-MM-DD) — the precise timestamp never touches disk.
 
 De-anonymization is impossible from the data because the data doesn't exist — not because access is restricted.
 
@@ -59,7 +59,7 @@ CREATE TABLE messages (
   id INTEGER PRIMARY KEY,
   recipient_id INTEGER NOT NULL REFERENCES people(id),
   body TEXT NOT NULL,      -- rewritten text only
-  created_at TEXT NOT NULL -- ISO timestamp; UI displays date part only
+  created_at TEXT NOT NULL -- date only (YYYY-MM-DD); precise send time is never stored
 );
 ```
 
@@ -83,7 +83,7 @@ Note: the server cannot verify that `body` in `POST /api/messages` actually came
 
 ## Claude rewrite
 
-- Model: `claude-haiku-4-5-20251001` (fast, cheap; short rewrite task).
+- Model: `claude-haiku-4-5` (fast, cheap; short rewrite task).
 - API key from `ANTHROPIC_API_KEY` env var, server-side only.
 - Prompt requirements:
   - Rewrite in a casual, friendly tone.

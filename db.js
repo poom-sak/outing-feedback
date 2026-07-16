@@ -47,7 +47,7 @@ export function createDb(path, rosterNames) {
     },
     insertMessage(recipientId, body) {
       db.prepare('INSERT INTO messages (recipient_id, body, created_at) VALUES (?, ?, ?)')
-        .run(recipientId, body, new Date().toISOString());
+        .run(recipientId, body, new Date().toISOString().slice(0, 10));
     },
     getInbox(recipientId) {
       return db
