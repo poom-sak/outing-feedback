@@ -70,3 +70,25 @@ export function createApp({ db, rewrite }) {
 
   return app;
 }
+
+// --- entry point (skipped when imported by tests) ---
+const { fileURLToPath } = await import('node:url');
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { serve } = await import('@hono/node-server');
+  const { serveStatic } = await import('@hono/node-server/serve-static');
+  const fs = await import('node:fs');
+  const { createDb } = await import('./db.js');
+  const { rewriteMessage } = await import('./rewrite.js');
+
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.error('Missing ANTHROPIC_API_KEY environment variable.');
+    process.exit(1);
+  }
+  const roster = JSON.parse(fs.readFileSync(new URL('./roster.json', import.meta.url), 'utf8'));
+  const db = createDb('data.db', roster);
+  const app = createApp({ db, rewrite: rewriteMessage });
+  app.use('/*', serveStatic({ root: './public' }));
+  serve({ fetch: app.fetch, port: 3000, hostname: '0.0.0.0' }, (info) => {
+    console.log(`anon-message running on http://0.0.0.0:${info.port}`);
+  });
+}
