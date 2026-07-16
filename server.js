@@ -4,6 +4,11 @@ import crypto from 'node:crypto';
 import { hashPin, verifyPin } from './db.js';
 import { generateKeyPair, newSalt, wrapPrivateKey, unwrapPrivateKey, encryptFor, decryptWith } from './cryptobox.js';
 
+export const MBTI_TYPES = [
+  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
+  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+];
+
 export function createApp({ db, rewrite }) {
   const app = new Hono();
   const sessions = new Map(); // token -> {personId, privKey}; in-memory, cleared on restart
@@ -81,14 +86,17 @@ export function createApp({ db, rewrite }) {
   });
 
   app.post('/api/messages', requireAuth, async (c) => {
-    const { recipient_id, body } = await c.req.json().catch(() => ({}));
+    const { recipient_id, body, mbti } = await c.req.json().catch(() => ({}));
     if (!validBody(body)) return c.json({ error: 'message must be 1-2000 characters' }, 400);
     if (!Number.isInteger(recipient_id) || !db.getPersonById(recipient_id)) {
       return c.json({ error: 'unknown recipient' }, 400);
     }
+    if (mbti != null && !MBTI_TYPES.includes(mbti)) {
+      return c.json({ error: 'invalid MBTI type' }, 400);
+    }
     const pubKey = db.getPublicKey(recipient_id);
     if (!pubKey) return c.json({ error: 'recipient has not logged in yet' }, 400);
-    db.insertMessage(recipient_id, encryptFor(pubKey, body));
+    db.insertMessage(recipient_id, encryptFor(pubKey, body), mbti ?? null);
     return c.json({ ok: true });
   });
 
@@ -103,6 +111,10 @@ export function createApp({ db, rewrite }) {
     });
     return c.json(rows);
   });
+
+  // aggregate MBTI counts assigned to the logged-in person; not linked to
+  // individual messages so a type cannot be traced to a specific message
+  app.get('/api/mbti', requireAuth, (c) => c.json(db.getMbtiCounts(c.get('personId'))));
 
   return app;
 }

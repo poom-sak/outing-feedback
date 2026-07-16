@@ -8,7 +8,7 @@ Extend the anonymous message app with three sender-controlled options:
 
 1. **Show or hide name** — sender may attach their name to a message. Default: hidden.
 2. **Send without the AI rewriter** — sender may send their original text instead of the anonymized version.
-3. **MBTI for the receiver** — sender may tag the message with an MBTI type they assign to the recipient. Optional. Shown to the recipient in their inbox.
+3. **MBTI for the receiver** — sender may tag the message with an MBTI type they assign to the recipient. Optional. Shown to the recipient **only as an aggregate count per type** (e.g. "INTJ ×3"), never linked to a specific message — the recipient cannot map a type back to a message.
 
 Sending multiple messages is intentionally allowed (unchanged).
 
@@ -57,8 +57,14 @@ Accepts `{ recipient_id, body, show_name, mbti }`.
 
 ### `GET /api/inbox`
 
-Returns `{ body, from, mbti, date }` per message. `from` and `mbti` may be `null`. Undecryptable
-rows fall back to `{ body: '[unreadable message]', from: null, mbti, date }`.
+Returns `{ body, from, date }` per message. `from` may be `null`. **No per-message MBTI** — see
+`/api/mbti`. Undecryptable rows fall back to `{ body: '[unreadable message]', from: null, date }`.
+
+### `GET /api/mbti`
+
+Returns aggregate MBTI counts assigned to the logged-in person:
+`[{ mbti, count }, …]`, ordered by count desc then type, types with zero count omitted. Deliberately
+not joined to messages, so a type cannot be traced to a specific message.
 
 ### `/api/rewrite`
 
@@ -87,18 +93,21 @@ Will be sent as:
 - If `/api/rewrite` fails, Original remains selectable so a send is always possible.
 - Send transmits the selected text as `body`, plus `show_name` and `mbti` (empty string → omit/null).
 
-Inbox renders a `from Name` line and an MBTI badge when present. Anonymous, MBTI-less messages look
-exactly as they do today.
+Inbox renders a `from Name` line when present. Above the message list, a "How people typed you"
+summary shows MBTI badges with counts (`INTJ ×3`), hidden when there are none. Anonymous messages
+look exactly as they do today.
 
 ## Testing
 
 Extend the existing `node:test` suites:
 
-- **db.test.js**: `mbti` column present after migration; `insertMessage`/`getInbox` round-trip `mbti`.
-- **envelope** (cryptobox or new test): encode/decode `{from,text}`; legacy plain-string decrypts to
+- **db.test.js**: `mbti` column present after migration; `getMbtiCounts` aggregates by type, ignores
+  nulls, orders by count, and is scoped to the recipient.
+- **envelope** (in api.test.js): encode/decode `{from,text}`; legacy plain-string decrypts to
   `{from:null, text:<string>}`.
-- **api.test.js**: name shown → recipient inbox `from` is the sender's name; hidden → `from` null;
-  invalid MBTI → 400; valid MBTI round-trips into inbox; Original and Generated bodies both send.
+- **api.test.js**: name shown → recipient inbox `from` is the sender's session name (client-supplied
+  name ignored); hidden → `from` null; invalid MBTI → 400; `GET /api/mbti` aggregates counts and
+  inbox never exposes per-message `mbti`.
 
 ## Out of scope (YAGNI)
 

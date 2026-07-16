@@ -29,6 +29,7 @@ export function createDb(path, rosterNames) {
       id INTEGER PRIMARY KEY,
       recipient_id INTEGER NOT NULL REFERENCES people(id),
       body TEXT NOT NULL,
+      mbti TEXT,
       created_at TEXT NOT NULL
     );
   `);
@@ -39,6 +40,12 @@ export function createDb(path, rosterNames) {
     } catch {
       // column already exists
     }
+  }
+  // migrate databases created before the MBTI column existed
+  try {
+    db.exec('ALTER TABLE messages ADD COLUMN mbti TEXT');
+  } catch {
+    // column already exists
   }
   const seed = db.prepare('INSERT OR IGNORE INTO people (name) VALUES (?)');
   for (const name of rosterNames) seed.run(name);
@@ -64,14 +71,23 @@ export function createDb(path, rosterNames) {
       db.prepare('UPDATE people SET pin_hash = ?, pub_key = ?, enc_priv_key = ?, key_salt = ? WHERE id = ?')
         .run(pinHash, pubKey, encPrivKey, keySalt, id);
     },
-    insertMessage(recipientId, body) {
-      db.prepare('INSERT INTO messages (recipient_id, body, created_at) VALUES (?, ?, ?)')
-        .run(recipientId, body, new Date().toISOString().slice(0, 10));
+    insertMessage(recipientId, body, mbti = null) {
+      db.prepare('INSERT INTO messages (recipient_id, body, mbti, created_at) VALUES (?, ?, ?, ?)')
+        .run(recipientId, body, mbti, new Date().toISOString().slice(0, 10));
     },
     getInbox(recipientId) {
       return db
         .prepare(
           "SELECT body, substr(created_at, 1, 10) AS date FROM messages WHERE recipient_id = ? ORDER BY id DESC"
+        )
+        .all(recipientId);
+    },
+    // aggregate MBTI counts for a recipient; intentionally NOT joined to
+    // individual messages so a type can't be mapped back to a message
+    getMbtiCounts(recipientId) {
+      return db
+        .prepare(
+          'SELECT mbti, COUNT(*) AS count FROM messages WHERE recipient_id = ? AND mbti IS NOT NULL GROUP BY mbti ORDER BY count DESC, mbti'
         )
         .all(recipientId);
     },

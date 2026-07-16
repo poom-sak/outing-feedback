@@ -66,6 +66,29 @@ test('inbox is scoped to the recipient', () => {
 
 test('messages table has no sender-related columns (structural anonymity)', () => {
   const db = createDb(':memory:', ['Ann']);
-  assert.deepEqual(db.columns('messages').sort(), ['body', 'created_at', 'id', 'recipient_id']);
+  assert.deepEqual(db.columns('messages').sort(), ['body', 'created_at', 'id', 'mbti', 'recipient_id']);
+  db.close();
+});
+
+test('getMbtiCounts aggregates by type, ignores nulls, orders by count', () => {
+  const db = createDb(':memory:', ['Ann']);
+  const ann = db.getPersonByName('Ann');
+  db.insertMessage(ann.id, 'a', 'INTJ');
+  db.insertMessage(ann.id, 'b', 'INTJ');
+  db.insertMessage(ann.id, 'c', 'ENFP');
+  db.insertMessage(ann.id, 'd'); // mbti defaults to null
+  assert.deepEqual(db.getMbtiCounts(ann.id), [
+    { mbti: 'INTJ', count: 2 },
+    { mbti: 'ENFP', count: 1 },
+  ]);
+  db.close();
+});
+
+test('getMbtiCounts is scoped to the recipient', () => {
+  const db = createDb(':memory:', ['Ann', 'Bee']);
+  const ann = db.getPersonByName('Ann');
+  const bee = db.getPersonByName('Bee');
+  db.insertMessage(ann.id, 'a', 'INTJ');
+  assert.deepEqual(db.getMbtiCounts(bee.id), []);
   db.close();
 });

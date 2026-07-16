@@ -55,3 +55,32 @@ button:disabled { opacity: 0.5; }
 }
 #inbox-list p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #inbox-list .date { color: #888; font-size: 13px; }
+
+/* radio labels: inline, not the full-width block labels */
+label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  margin: 10px 12px 6px 0;
+  color: #1c1c28;
+  font-size: 15px;
+}
+label.check input { width: auto; margin: 0; }
+#version-choice { margin-bottom: 8px; }
+
+/* aggregate MBTI summary in the inbox */
+#mbti-summary { background: #fff; border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+#mbti-summary h3 { margin: 0 0 8px; font-size: 15px; color: #555; }
+#mbti-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+#mbti-list li { display: inline-flex; align-items: center; gap: 4px; }
+.mbti {
+  background: #ecebfb;
+  color: #4f46e5;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.count { color: #666; font-size: 13px; }

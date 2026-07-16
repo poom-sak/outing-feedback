@@ -190,3 +190,45 @@ test('people list exposes readiness so the UI can filter recipients', async () =
   assert.ok(people.find((p) => p.name === 'Ann').ready);
   assert.ok(!people.find((p) => p.name === 'Bee').ready);
 });
+
+// helper: send a message from an authed sender
+async function sendMsg(app, cookie, payload) {
+  return app.request('/api/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify(payload),
+  });
+}
+
+test('invalid MBTI is rejected; valid MBTI is accepted', async () => {
+  const { app } = makeApp();
+  const ann = await login(app, 'Ann', '1234');
+  await login(app, 'Bee', '5678');
+  const beeId = (await (await app.request('/api/people')).json()).find((p) => p.name === 'Bee').id;
+  assert.equal((await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'x', mbti: 'XXXX' })).status, 400);
+  assert.equal((await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'x', mbti: 'INTJ' })).status, 200);
+});
+
+test('GET /api/mbti aggregates counts and does not map types to messages', async () => {
+  const { app } = makeApp();
+  const ann = await login(app, 'Ann', '1234');
+  const bee = await login(app, 'Bee', '5678');
+  const beeId = (await (await app.request('/api/people')).json()).find((p) => p.name === 'Bee').id;
+
+  await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'a', mbti: 'INTJ' });
+  await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'b', mbti: 'INTJ' });
+  await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'c', mbti: 'ENFP' });
+  await sendMsg(app, ann.cookie, { recipient_id: beeId, body: 'd' }); // no MBTI
+
+  const summary = await (await app.request('/api/mbti', { headers: { cookie: bee.cookie } })).json();
+  assert.deepEqual(summary, [{ mbti: 'INTJ', count: 2 }, { mbti: 'ENFP', count: 1 }]);
+
+  // inbox itself never exposes the per-message MBTI
+  const inbox = await (await app.request('/api/inbox', { headers: { cookie: bee.cookie } })).json();
+  assert.ok(inbox.every((m) => !('mbti' in m)));
+});
+
+test('GET /api/mbti requires auth', async () => {
+  const { app } = makeApp();
+  assert.equal((await app.request('/api/mbti')).status, 401);
+});

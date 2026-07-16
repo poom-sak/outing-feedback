@@ -31,11 +31,17 @@
       <p class="hint">Only people who have logged in at least once can receive messages.</p>
       <label for="send-to">To</label>
       <select id="send-to"></select>
+      <label for="send-mbti">Their MBTI (optional)</label>
+      <select id="send-mbti"></select>
       <label for="send-text">Your message</label>
       <textarea id="send-text" maxlength="2000" rows="6" placeholder="Write your feedback…"></textarea>
       <button id="preview-btn" class="primary" type="button">Preview</button>
       <div id="preview-box" hidden>
         <h2>Will be sent as:</h2>
+        <div class="row" id="version-choice">
+          <label class="check"><input id="version-original" type="radio" name="version" value="original"> Original</label>
+          <label class="check"><input id="version-rewritten" type="radio" name="version" value="rewritten" checked> Anonymized (AI)</label>
+        </div>
         <p id="preview-text"></p>
         <div class="row">
           <button id="regen-btn" type="button">Regenerate</button>
@@ -49,6 +55,10 @@
       <div class="row space-between">
         <h2>My inbox</h2>
         <button id="refresh-btn" type="button">Refresh</button>
+      </div>
+      <div id="mbti-summary" hidden>
+        <h3>How people typed you</h3>
+        <ul id="mbti-list"></ul>
       </div>
       <ul id="inbox-list"></ul>
       <p id="inbox-empty" hidden>No messages yet.</p>

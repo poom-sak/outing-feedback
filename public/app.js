@@ -1,5 +1,15 @@
 const $ = (id) => document.getElementById(id);
-let previewText = '';
+const MBTI_TYPES = [
+  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
+  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+];
+let originalText = '';
+let rewrittenText = '';
+
+// which version the sender chose to send: 'original' or 'rewritten'
+const chosenVersion = () =>
+  document.querySelector('input[name="version"]:checked')?.value ?? 'rewritten';
+const chosenText = () => (chosenVersion() === 'original' ? originalText : rewrittenText);
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
@@ -57,22 +67,56 @@ async function loadInbox() {
   );
 }
 
+async function loadMbti() {
+  const counts = await api('/api/mbti');
+  $('mbti-summary').hidden = counts.length === 0;
+  $('mbti-list').replaceChildren(
+    ...counts.map((c) => {
+      const li = document.createElement('li');
+      const type = document.createElement('span');
+      type.className = 'mbti';
+      type.textContent = c.mbti;
+      const n = document.createElement('span');
+      n.className = 'count';
+      n.textContent = '×' + c.count;
+      li.append(type, n);
+      return li;
+    })
+  );
+}
+
+function updatePreviewText() {
+  $('preview-text').textContent = chosenText();
+}
+
+function selectVersion(value) {
+  const radio = document.querySelector(`input[name="version"][value="${value}"]`);
+  if (radio) radio.checked = true;
+  updatePreviewText();
+}
+
 async function doRewrite() {
   const text = $('send-text').value.trim();
   if (!text) return;
+  originalText = text;
   setBusy(true, 'Rewriting…');
   try {
     const { rewritten } = await api('/api/rewrite', {
       method: 'POST',
       body: JSON.stringify({ text }),
     });
-    previewText = rewritten;
-    $('preview-text').textContent = rewritten;
-    $('preview-box').hidden = false;
+    rewrittenText = rewritten;
+    $('version-rewritten').disabled = false;
+    selectVersion('rewritten');
     setStatus('');
   } catch {
-    setStatus('Rewrite failed, please try again.');
+    // rewrite failed — fall back to letting the sender send their original
+    rewrittenText = '';
+    $('version-rewritten').disabled = true;
+    selectVersion('original');
+    setStatus('Rewrite failed — you can still send your original.');
   } finally {
+    $('preview-box').hidden = false;
     setBusy(false);
   }
 }
@@ -98,23 +142,33 @@ $('logout-btn').onclick = async () => {
 };
 
 $('tab-send').onclick = () => show('send');
-$('tab-inbox').onclick = () => { show('inbox'); loadInbox().catch(() => {}); };
-$('refresh-btn').onclick = () => loadInbox().catch(() => {});
+const refreshInbox = () => { loadInbox().catch(() => {}); loadMbti().catch(() => {}); };
+$('tab-inbox').onclick = () => { show('inbox'); refreshInbox(); };
+$('refresh-btn').onclick = refreshInbox;
 $('preview-btn').onclick = doRewrite;
 $('regen-btn').onclick = doRewrite;
+for (const r of document.querySelectorAll('input[name="version"]')) r.onchange = updatePreviewText;
 
 $('send-text').oninput = () => {
   $('preview-box').hidden = true; // edited text invalidates the previous preview
 };
 
 $('send-btn').onclick = async () => {
+  const body = chosenText();
+  if (!body) return;
+  const mbti = $('send-mbti').value || null;
   setBusy(true, 'Sending…');
   try {
     await api('/api/messages', {
       method: 'POST',
-      body: JSON.stringify({ recipient_id: Number($('send-to').value), body: previewText }),
+      body: JSON.stringify({
+        recipient_id: Number($('send-to').value),
+        body,
+        mbti,
+      }),
     });
     $('send-text').value = '';
+    $('send-mbti').value = '';
     $('preview-box').hidden = true;
     setStatus('Sent ✓');
   } catch {
@@ -124,10 +178,23 @@ $('send-btn').onclick = async () => {
   }
 };
 
+function fillMbtiSelect(sel) {
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = '— none —';
+  sel.replaceChildren(none, ...MBTI_TYPES.map((t) => {
+    const o = document.createElement('option');
+    o.value = t;
+    o.textContent = t;
+    return o;
+  }));
+}
+
 async function init() {
   const people = await api('/api/people');
   fillSelect($('login-name'), people, true);
   fillSelect($('send-to'), people.filter((p) => p.ready), false);
+  fillMbtiSelect($('send-mbti'));
   try {
     await api('/api/me');
     show('send');
