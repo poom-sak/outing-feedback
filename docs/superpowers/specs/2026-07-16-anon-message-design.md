@@ -73,7 +73,7 @@ All JSON, served by the same process that serves the static UI.
 |---|---|---|
 | `POST /api/login` | — | `{name, pin}`. If person has no `pin_hash`, sets it (first-time). Otherwise verifies. Returns session cookie. Generic error on mismatch. |
 | `POST /api/logout` | session | Clears session cookie. |
-| `GET /api/people` | session | Roster (`id`, `name`) for dropdowns. |
+| `GET /api/people` | — | Roster (`id`, `name`) for dropdowns. Unauthenticated: the login screen needs the name list before a session exists. The roster is not secret within the office. |
 | `GET /api/me` | session | Current person (for UI state). |
 | `POST /api/rewrite` | session | `{text}` → Claude rewrite → `{rewritten}`. Nothing stored. |
 | `POST /api/messages` | session | `{recipient_id, body}` → insert. `body` is the previewed rewrite the client sends back. |
