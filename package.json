@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
+    "reset-db": "node reset-db.js",
+    "start:fresh": "node reset-db.js && node --env-file-if-exists=.env server.js",
     "test": "node --test"
   },
   "dependencies": {
