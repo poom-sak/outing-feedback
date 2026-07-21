@@ -4,6 +4,17 @@ One-time internal app: send anonymous feedback to a colleague. Claude rewrites
 each message into a casual tone so the sender can't be identified. Each person
 reads their own inbox after logging in with their name + a self-set 4-digit PIN.
 
+## How to use it (TL;DR)
+
+1. Put the `.env` file (I'll send it to you) in the project root.
+2. `bun install`, then `bun start` (or `bun start:fresh` to reset the DB and start clean).
+3. Open the link it prints (e.g. `http://<lan-ip>:3939`).
+4. Log in: pick your name, set a 4-digit PIN (first login sets it — remember it, there's no reset).
+5. To send: pick a colleague, type your feedback, send. Claude rewrites it into a casual tone so you stay anonymous.
+6. To read: open your inbox to see messages others sent you.
+
+> Note: you need to log in at least once before anyone can send you a message (logging in creates your encryption key).
+
 ## Setup
 
 1. Edit `roster.json` — one entry per person (display names).
